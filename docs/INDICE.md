@@ -2,7 +2,7 @@
 
 > Generado por `npm run indice` desde el código. No editar a mano.
 
-**37 espacios de nombres · 152 archivos · 857 exportaciones · 58 modelos · 12 preguntas del asistente.**
+**37 espacios de nombres · 154 archivos · 862 exportaciones · 58 modelos · 12 preguntas del asistente.**
 
 Cómo usar este índice:
 
@@ -1267,7 +1267,7 @@ Cuerpo AABB y movimiento por ejes separados contra una grilla de tiles.
 |---|---|---|
 | `Cuerpo` | class |  |
 | `mover` | function | -1 chocó a la izquierda, 1 a la derecha, 0 nada (último paso). */ pared = 0; techo = false; pinchos = false; constructor(x: number, y: number, w: number, h: number) { this.x = x; this.y = y; this.w =  |
-| `sobrePlataforma` | function | ¿Está parado sobre una plataforma de un sentido (y no sobre roca)? Decide si ↓ + salto la atraviesa. |
+| `sobrePlataforma` | function | ¿La franja vertical recorrida por los pies toca alguna celda de pinchos? Cubre tanto el cruce a toda velocidad (el pie salta por encima de la fila entre dos posiciones) como el cuerpo apoyado sobre pi |
 | `haySuelo` | function | ¿Hay suelo justo debajo del punto? (IA que patrulla sin caerse de las cornisas). |
 
 #### `src/contextos/fisica/dominio/grilla.ts`
@@ -1343,6 +1343,23 @@ Controlador de personaje 3D (FPS, TPS, ARPG 3D, acción):
 | `PerfilMovimiento3D` | interface |  |
 | `Suelo` | type | Fracción de control en el aire (0..1) y si se permite ganar velocidad girando en el aire. */ readonly controlAire: number; readonly strafeAereo?: boolean; readonly salto: number; readonly gravedad: nu |
 | `Controlador3D` | class |  |
+
+#### `src/contextos/fisica/dominio/enemigo.ts`
+
+Enemigo patrullero determinista:
+
+| exportación | tipo | descripción |
+|---|---|---|
+| `ConfigEnemigo` | interface |  |
+| `EnemigoPatrulla` | class | Velocidad de patrulla (px/s). */ readonly vel: number; /** Gravedad (px/s²). */ readonly gravedad: number; /** Caída máxima (px/s). */ readonly caidaMax: number; /** Empuje horizontal aplicado al juga |
+
+#### `src/contextos/fisica/dominio/partida.ts`
+
+Partida de plataformas:
+
+| exportación | tipo | descripción |
+|---|---|---|
+| `PartidaPlataformas` | class | Segundos restantes (llega a 0 y se descarta). */ t: number; /** Etiqueta para poder cancelarlo desde la capa de juego. */ readonly clave: string; } export interface OpcionesPartida { readonly mundo: M |
 
 ### `ia`
 

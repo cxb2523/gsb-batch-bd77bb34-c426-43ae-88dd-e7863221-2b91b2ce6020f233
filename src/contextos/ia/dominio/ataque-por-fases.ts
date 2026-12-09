@@ -95,4 +95,11 @@ export class AtaquePorFases {
     this.t = 0;
     this.cd = cd;
   }
+
+  /** Estado inicial determinista (mismo valor que el constructor sin azar): aislado entre partidas. */
+  reiniciar(): void {
+    this.fase = "patrulla";
+    this.t = 0;
+    this.cd = 0.5;
+  }
 }

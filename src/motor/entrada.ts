@@ -23,6 +23,11 @@ export class Entrada {
   private readonly ahora = new Set<string>();
   private readonly antes = new Set<string>();
   private readonly bufer = new Map<string, number>();
+  private readonly colaAcciones: string[] = [];
+  /** Códigos físicos con flanco de subida, en el orden en que llegaron entre dos muestreos. */
+  private readonly flancosFisicos: string[] = [];
+  /** Códigos físicos que ya generaron un flanco en el muestreo actual (evita contar dos veces una misma acción). */
+  private readonly fisicosNuevos = new Set<string>();
   zonaMuerta = 0.25;
 
   constructor(mapa: MapaAcciones = MAPA_PLATAFORMAS) {
@@ -39,13 +44,15 @@ export class Entrada {
 
   /** Tecla/botón físico (valor 0 o 1). */
   fijarFisico(codigo: string, abajo: boolean): void {
+    const previo = this.fisicos.get(codigo) ?? 0;
+    if (abajo && previo === 0) this.flancosFisicos.push(codigo);
     this.fisicos.set(codigo, abajo ? 1 : 0);
   }
 
   /** Eje analógico: crea los códigos virtuales `codigo+` y `codigo-`. */
   fijarEje(codigo: string, valor: number): void {
-    this.fisicos.set(codigo + "+", Math.max(0, valor));
-    this.fisicos.set(codigo + "-", Math.max(0, -valor));
+    this.fijarFisico(codigo + "+", Math.max(0, valor) > 0);
+    this.fijarFisico(codigo + "-", Math.max(0, -valor) > 0);
   }
 
   private valorAccion(a: string): number {
@@ -62,6 +69,41 @@ export class Entrada {
     for (const a of this.mapa.keys()) if (this.valorAccion(a) > this.zonaMuerta) this.ahora.add(a);
     for (const [a, t] of this.bufer) this.bufer.set(a, t - dt);
     for (const a of this.ahora) if (!this.antes.has(a)) this.bufer.set(a, 0);
+    // Traduce los flancos físicos (en orden de pulsación real) a acciones recién pulsadas, sin duplicar.
+    this.colaAcciones.length = 0;
+    this.fisicosNuevos.clear();
+    const accionesVistas = new Set<string>();
+    for (const codigo of this.flancosFisicos) {
+      if (this.fisicosNuevos.has(codigo)) continue;
+      this.fisicosNuevos.add(codigo);
+      for (const [accion, codigos] of this.mapa) {
+        if (!codigos.includes(codigo) || accionesVistas.has(accion)) continue;
+        if (this.ahora.has(accion) && !this.antes.has(accion)) {
+          accionesVistas.add(accion);
+          this.colaAcciones.push(accion);
+        }
+      }
+    }
+    this.flancosFisicos.length = 0;
+  }
+
+  /**
+   * Acciones recién pulsadas en este paso en el ORDEN REAL de pulsación (FIFO). Dos teclas en el mismo cuadro
+   * salen en el orden en que la plataforma reportó sus `fijarFisico`. Se vacía al volver a muestrear.
+   */
+  ordenadas(): readonly string[] {
+    return this.colaAcciones;
+  }
+
+  /** Vuelve al estado de fábrica (aislamiento entre partidas: nada del juego anterior sobrevive). */
+  reiniciar(): void {
+    this.fisicos.clear();
+    this.ahora.clear();
+    this.antes.clear();
+    this.bufer.clear();
+    this.colaAcciones.length = 0;
+    this.flancosFisicos.length = 0;
+    this.fisicosNuevos.clear();
   }
 
   pulsada(a: string): boolean {

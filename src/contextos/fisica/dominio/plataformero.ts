@@ -22,6 +22,12 @@ export interface Mando {
   readonly saltoRecien: boolean;
   readonly saltoSoltado: boolean;
   readonly dashRecien: boolean;
+  /**
+   * Acciones recién pulsadas en orden real de pulsación (sale de `Entrada.ordenadas()`). Cuando salto y dash se
+   * aprietan en el mismo cuadro, este orden define cuál se resuelve primero. Opcional: sin él, salto va primero
+   * (comportamiento histórico).
+   */
+  readonly orden?: readonly string[];
 }
 
 export const MANDO_QUIETO: Mando = { eje: 0, arriba: false, abajo: false, salto: false, saltoRecien: false, saltoSoltado: false, dashRecien: false };
@@ -31,7 +37,9 @@ export type EventoMovimiento =
   | { readonly tipo: "aterrizaje"; readonly velocidad: number; readonly caida: number }
   | { readonly tipo: "dash" }
   | { readonly tipo: "borde"; readonly accion: "colgarse" | "trepar" | "soltar" }
-  | { readonly tipo: "pinchos" };
+  | { readonly tipo: "pinchos" }
+  | { readonly tipo: "herido"; readonly empujeX: number; readonly empujeY: number }
+  | { readonly tipo: "muerte" };
 
 export class Plataformero {
   readonly cuerpo: Cuerpo;
@@ -50,6 +58,10 @@ export class Plataformero {
   planeando = false;
   caeRapido = false;
   deslizando = false;
+  /** Muerto: la simulación queda congelada en un estado legal hasta `reiniciar`. */
+  muerto = false;
+  /** Segundos restantes de retroceso por daño: la entrada horizontal se ignora y la gravedad sigue actuando. */
+  heridoT = 0;
 
   private coyote = 0;
   private bufer = 0;
@@ -88,29 +100,107 @@ export class Plataformero {
 
   /** Un paso de simulación de `dt` segundos. */
   actualizar(dt: number, e: Mando, mundo: MundoTiles): void {
+    if (this.muerto) {
+      this.cuerpo.congelar();
+      return;
+    }
     const p = this.perfil;
     const c = this.cuerpo;
     this.relojes(dt);
     if (e.saltoRecien) this.bufer = p.bufer;
+    this.heridoT = Math.max(0, this.heridoT - dt);
 
     if (this.subida > 0) return this.pasoSubida(dt);
     if (this.colgado !== 0) return this.pasoColgado(dt, e, mundo);
+
+    const orden = e.orden ?? [];
+    const iSalto = orden.indexOf("saltar");
+    const iDash = orden.indexOf("dash");
+    const saltoEnOrden = iSalto >= 0;
+    const dashEnOrden = iDash >= 0 && e.dashRecien;
+    const usaOrden = this.heridoT <= 0 && (saltoEnOrden || dashEnOrden);
+
+    if (usaOrden) {
+      if (this.dashT > 0) return this.pasoDash(dt, e, mundo);
+      // Cuando las dos acciones llegan en el mismo cuadro, la que aparece antes en la cola FIFO se resuelve antes.
+      const saltoPrimero = saltoEnOrden && (!dashEnOrden || iSalto < iDash);
+      if (saltoPrimero) this.resolverSaltoPendiente(e, mundo);
+      if (dashEnOrden && this.dashCd <= 0) {
+        this.iniciarDash(e);
+        if (this.dashT > 0) return this.pasoDash(dt, e, mundo);
+      }
+      if (!saltoPrimero && saltoEnOrden) this.resolverSaltoPendiente(e, mundo);
+      return this.avanzarNormal(dt, e, mundo);
+    }
+
     if (this.dashT > 0) return this.pasoDash(dt, e, mundo);
 
-    if (e.dashRecien && this.dashCd <= 0) {
-      this.dashT = p.dashDur;
-      this.dashCd = p.dashDur + p.dashCd;
-      if (e.eje !== 0) this.dir = e.eje;
-      this.perderImpetu();
-      this.eventos.emitir({ tipo: "dash" });
+    if (e.dashRecien && this.dashCd <= 0 && this.heridoT <= 0) {
+      this.iniciarDash(e);
       return this.pasoDash(dt, e, mundo);
     }
 
-    this.pasoHorizontal(dt, e);
+    this.avanzarNormal(dt, e, mundo);
+  }
+
+  private avanzarNormal(dt: number, e: Mando, mundo: MundoTiles): void {
+    this.pasoHorizontal(dt, this.heridoT > 0 ? MANDO_QUIETO : e);
     this.pasoSalto(e, mundo);
     this.pasoGravedad(dt, e);
     this.pasoFisica(dt, e, mundo);
-    void c;
+  }
+
+  /** Arranca el dash si el cooldown lo permite. Devuelve si efectivamente empezó. */
+  private iniciarDash(e: Mando): boolean {
+    const p = this.perfil;
+    if (this.dashCd > 0) return false;
+    this.dashT = p.dashDur;
+    this.dashCd = p.dashDur + p.dashCd;
+    if (e.eje !== 0) this.dir = e.eje;
+    this.perderImpetu();
+    this.eventos.emitir({ tipo: "dash" });
+    return true;
+  }
+
+  /**
+   * Intenta consumir el salto que está en el búfer en este mismo paso (antes que el dash). Devuelve `true` si el
+   * salto ocurrió. Es exactamente la lógica de `pasoSalto`, devuelta como pregunta para respetar el orden de entrada.
+   */
+  private resolverSaltoPendiente(e: Mando, m: MundoTiles): boolean {
+    const c = this.cuerpo;
+    const p = this.perfil;
+    if (this.bufer <= 0) return false;
+    if (e.abajo && c.enSuelo && sobrePlataforma(c, m)) {
+      this.atravesando = 0.2;
+      this.bufer = 0;
+      return true; // bajar por la plataforma no es un salto, pero la entrada sí se consumió en orden
+    }
+    if (this.coyote > 0) {
+      c.vy = -p.salto;
+      if (!c.enSuelo && e.eje !== 0) c.vx += e.eje * 18;
+      this.coyote = 0;
+      this.bufer = 0;
+      this.eventos.emitir({ tipo: "salto", clase: "suelo" });
+      return true;
+    }
+    if (p.paredes && this.gracia > 0 && this.ultimaPared !== 0) {
+      c.vy = -p.salto * 0.95;
+      c.vx = -this.ultimaPared * p.saltoParedVx;
+      this.dir = this.ultimaPared > 0 ? -1 : 1;
+      this.bloqueoX = 0.16;
+      this.gracia = 0;
+      this.bufer = 0;
+      this.eventos.emitir({ tipo: "salto", clase: "pared" });
+      return true;
+    }
+    if (this.aereos > 0) {
+      this.aereos--;
+      c.vy = -p.saltoAereo;
+      this.bufer = 0;
+      this.eventos.emitir({ tipo: "salto", clase: "aereo" });
+      return true;
+    }
+    return false;
   }
 
   private relojes(dt: number): void {
@@ -347,5 +437,95 @@ export class Plataformero {
       c.y = this.subidaHasta.y;
       c.enSuelo = true;
     }
+  }
+
+  /** Sale de cualquier estado especial (colgado, trepando, dash) a una física normal y reanudable. */
+  private forzarSuelto(): void {
+    const c = this.cuerpo;
+    if (this.colgado !== 0 || this.subida > 0) this.sinBorde = 0.25;
+    this.colgado = 0;
+    this.subida = 0;
+    this.dashT = 0;
+    c.vx = 0;
+    c.vy = 0;
+    c.enSuelo = false;
+    c.congelar();
+  }
+
+  /**
+   * Recibe daño con retroceso. Cualquier estado especial se interrumpe a un estado legal: se suelta del borde, se
+   * cancela la trepada o el dash y el cuerpo vuelve a la física normal (con gravedad), nunca queda congelado en el
+   * aire. La entrada horizontal se ignora durante `duracion` segundos.
+   */
+  herir(empujeX: number, empujeY = 190, duracion = 0.25): void {
+    if (this.muerto) return;
+    this.forzarSuelto();
+    const c = this.cuerpo;
+    c.vx = empujeX;
+    c.vy = -Math.abs(empujeY);
+    this.heridoT = duracion;
+    this.bufer = 0;
+    this.atravesando = 0;
+    this.bloqueoX = Math.max(this.bloqueoX, duracion);
+    this.eventos.emitir({ tipo: "herido", empujeX, empujeY });
+  }
+
+  /**
+   * Mata al personaje. Siempre termina en un estado legal y estable: sin estados especiales, velocidad cero y la
+   * simulación congelada (no atraviesa el piso ni queda flotando). Emite un evento de muerte para la capa de juego.
+   */
+  morir(): void {
+    if (this.muerto) return;
+    this.forzarSuelto();
+    this.muerto = true;
+    this.heridoT = 0;
+    this.eventos.emitir({ tipo: "muerte" });
+  }
+
+  /**
+   * Vuelve al estado de fábrica en la posición dada. Lo llama la partida al reiniciar: ningún temporizador,
+   * velocidad, estado especial, evento pendiente ni contador del juego anterior puede sobrevivir.
+   */
+  reiniciar(x: number, y: number): void {
+    const p = this.perfil;
+    this.cuerpo.x = this.cuerpo.antX = x;
+    this.cuerpo.y = this.cuerpo.antY = y;
+    this.cuerpo.vx = 0;
+    this.cuerpo.vy = 0;
+    this.cuerpo.enSuelo = false;
+    this.cuerpo.pared = 0;
+    this.cuerpo.techo = false;
+    this.cuerpo.pinchos = false;
+    this.dir = 1;
+    this.impetu = 0;
+    this.factorAccion = 1;
+    this.bloqueoX = 0;
+    this.colgado = 0;
+    this.dashT = 0;
+    this.planeando = false;
+    this.caeRapido = false;
+    this.deslizando = false;
+    this.muerto = false;
+    this.heridoT = 0;
+    this.coyote = 0;
+    this.bufer = 0;
+    this.aereos = p.saltosAereos;
+    this.atravesando = 0;
+    this.dashCd = 0;
+    this.impulsoDash = 0;
+    this.gracia = 0;
+    this.ultimaPared = 0;
+    this.tCorriendo = 0;
+    this.dirImpetu = 0;
+    this.sinBorde = 0;
+    this.tColgado = 0;
+    this.subida = 0;
+    this.subidaDesde = { x: 0, y: 0 };
+    this.subidaHasta = { x: 0, y: 0 };
+    this.bordeTile = { c: 0, f: 0 };
+    this.estabaEnAire = false;
+    this.cima = Infinity;
+    this.tPlaneo = p.planeo;
+    this.eventos.vaciar();
   }
 }

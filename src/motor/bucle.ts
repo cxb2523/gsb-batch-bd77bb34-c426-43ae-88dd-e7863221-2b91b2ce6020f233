@@ -64,4 +64,10 @@ export class BucleFijo {
     this.ultimo = null;
     this.acumulado = 0;
   }
+
+  /** Reinicio total para una partida nueva: reloj, acumulador y contador de pasos vuelven a cero. */
+  reiniciar(): void {
+    this.reiniciarReloj();
+    this.tick = 0;
+  }
 }

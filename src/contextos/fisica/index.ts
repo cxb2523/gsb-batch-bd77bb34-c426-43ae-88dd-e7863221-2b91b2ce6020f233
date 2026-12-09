@@ -6,3 +6,5 @@ export * from "./dominio/plataformero.ts";
 export * from "./dominio/proyectil.ts";
 export * from "./dominio/vista-superior.ts";
 export * from "./dominio/controlador3d.ts";
+export * from "./dominio/enemigo.ts";
+export * from "./dominio/partida.ts";

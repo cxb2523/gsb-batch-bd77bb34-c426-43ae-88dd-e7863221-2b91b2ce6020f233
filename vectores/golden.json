@@ -1012,6 +1012,239 @@
     "gcd": 0.28768115942028943,
     "progreso": 0
    }
+  ],
+  "plataformas": [
+   {
+    "tiempo": 1.0000000000000013,
+    "vida": 6,
+    "muerto": false,
+    "x": 193.61333333333366,
+    "y": 220,
+    "vx": 112,
+    "vy": 0,
+    "enSuelo": true,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 347.99999999999727,
+      "y": 224,
+      "dir": 1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 1.9999999999999978,
+    "vida": 6,
+    "muerto": false,
+    "x": 126.48333333333343,
+    "y": 176.97222222222223,
+    "vx": -112,
+    "vy": -184.6666666666667,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 301.5999999999999,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 2.9999999999999942,
+    "vida": 6,
+    "muerto": false,
+    "x": 175.8000000000001,
+    "y": 220,
+    "vx": 340,
+    "vy": 0,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 304.7999999999997,
+      "y": 224,
+      "dir": 1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 3.9999999999999907,
+    "vida": 6,
+    "muerto": false,
+    "x": 186.9500000000002,
+    "y": 160.79916666666668,
+    "vx": -112,
+    "vy": -36.033333333333374,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 344.79999999999745,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 4.999999999999988,
+    "vida": 6,
+    "muerto": false,
+    "x": 142.08,
+    "y": 220,
+    "vx": 112,
+    "vy": 0,
+    "enSuelo": true,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 296.8000000000002,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 5.999999999999984,
+    "vida": 6,
+    "muerto": false,
+    "x": 285.1999999999998,
+    "y": 182.5337222222222,
+    "vx": -19.200000000000003,
+    "vy": 82.15666666666667,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 309.59999999999945,
+      "y": 224,
+      "dir": 1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 6.9999999999999805,
+    "vida": 6,
+    "muerto": false,
+    "x": 177.2299999999991,
+    "y": 220,
+    "vx": -112.00000000000006,
+    "vy": 0,
+    "enSuelo": true,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 339.9999999999977,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "tiempo": 7.999999999999977,
+    "vida": 6,
+    "muerto": false,
+    "x": 281.6933333333328,
+    "y": 189.66222222222228,
+    "vx": 112,
+    "vy": 246.53333333333333,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 292.00000000000045,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   },
+   {
+    "reiniciada": 1,
+    "tiempo": 0,
+    "vida": 6,
+    "muerto": false,
+    "x": 40,
+    "y": 200,
+    "vx": 0,
+    "vy": 0,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 300,
+      "y": 220,
+      "dir": 1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 1
+   },
+   {
+    "tiempo": 1.9999999999999978,
+    "vida": 6,
+    "muerto": false,
+    "x": 126.48333333333343,
+    "y": 176.97222222222223,
+    "vx": -112,
+    "vy": -184.6666666666667,
+    "enSuelo": false,
+    "colgado": 0,
+    "subiendo": false,
+    "heridoT": 0,
+    "enemigos": [
+     {
+      "x": 301.5999999999999,
+      "y": 224,
+      "dir": -1,
+      "muerto": false
+     }
+    ],
+    "pendientes": 0,
+    "eventosPendientes": 0
+   }
   ]
  }
 }

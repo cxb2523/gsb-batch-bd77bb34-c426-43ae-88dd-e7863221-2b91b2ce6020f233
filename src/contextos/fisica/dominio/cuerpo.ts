@@ -68,6 +68,29 @@ export interface OpcionesMover {
 }
 
 const EPS = 0.001;
+/** Tamaño máximo de cada subpaso de movimiento (s): ningún subpaso recorre más de ~medio tile. */
+const DT_SUBPASO = 1 / 120;
+/** Tope de subpasos por llamada (determinista, acota el trabajo ante un dt enorme). */
+const MAX_SUBPASOS = 64;
+
+/**
+ * Divide `dt` en subpasos de como mucho `DT_SUBPASO` segundos. Así, con cualquier intervalo de cuadro (tirón de
+ * frames, dt grande), un cuerpo nunca recorre más de medio tile por subpaso: no puede atravesar paredes, pisos ni
+ * pinchos. La secuencia de operaciones es siempre la misma (la división solo depende de `dt`), así que el resultado
+ * es idéntico paso a paso con cualquier frame rate.
+ */
+function subpasos(dt: number): number {
+  return Math.max(1, Math.min(MAX_SUBPASOS, Math.ceil(dt / DT_SUBPASO)));
+}
+
+/** ¿El cuerpo (en su posición actual) solapa una celda sólida en la columna `col`? */
+function chocaColumna(cu: Cuerpo, m: MundoTiles, col: number): boolean {
+  const T = m.tile;
+  const f0 = Math.floor(cu.y / T);
+  const f1 = Math.floor((cu.y + cu.h - EPS) / T);
+  for (let f = f0; f <= f1; f++) if (esSolida(m.celda(col, f))) return true;
+  return false;
+}
 
 export function rectLibre(m: MundoTiles, x: number, y: number, w: number, h: number): boolean {
   const T = m.tile;
@@ -116,61 +139,107 @@ export function mover(cu: Cuerpo, m: MundoTiles, dt: number, op: OpcionesMover =
     cu.enSuelo = false;
     return;
   }
-  // --- Eje X
+  const k = subpasos(dt);
+  const ds = dt / k;
+  // --- Eje X por subpasos: un subpaso nunca recorre más de medio tile, así que ni un dash ni un tirón de frames
+  // pueden dejar al cuerpo del otro lado de una pared. La corrección de esquinas se evalúa UNA sola vez, sobre la
+  // posición completa del paso: así se conserva el comportamiento original (sube peldaños bajos, no escala
+  // paredones altos en varios peldaños).
   if (cu.vx !== 0) {
-    cu.x += cu.vx * dt;
-    const f0 = Math.floor(cu.y / T);
-    const f1 = Math.floor((cu.y + cu.h - EPS) / T);
-    const col = cu.vx > 0 ? Math.floor((cu.x + cu.w - EPS) / T) : Math.floor(cu.x / T);
-    for (let f = f0; f <= f1; f++) {
-      if (!esSolida(m.celda(col, f))) continue;
-      if (n > 0 && subirCornisa(cu, m, col, n)) break;
-      if (cu.vx > 0) {
-        cu.x = col * T - cu.w;
-        cu.pared = 1;
-      } else {
-        cu.x = (col + 1) * T;
-        cu.pared = -1;
+    const yAlEntrar = cu.y;
+    let choco = false;
+    let colChoque = 0;
+    for (let s = 0; s < k && !choco; s++) {
+      cu.x += cu.vx * ds;
+      const col = cu.vx > 0 ? Math.floor((cu.x + cu.w - EPS) / T) : Math.floor(cu.x / T);
+      if (chocaColumna(cu, m, col)) {
+        choco = true;
+        colChoque = col;
       }
-      cu.vx = 0;
-      break;
+    }
+    if (choco) {
+      const col = colChoque;
+      // La cornisa se evalúa con la altura que el cuerpo tenía al entrar al paso (semántica original), sin
+      // asignar objetos: se restaura la y, se prueba y solo se conserva la subida si corresponde.
+      const yFinal = cu.y;
+      cu.y = yAlEntrar;
+      if (n > 0 && subirCornisa(cu, m, col, n)) {
+        // peldaño bajo: el cuerpo sube y conserva el avance en X
+      } else {
+        cu.y = yFinal;
+        if (cu.vx > 0) {
+          cu.x = col * T - cu.w;
+          cu.pared = 1;
+        } else {
+          cu.x = (col + 1) * T;
+          cu.pared = -1;
+        }
+        cu.vx = 0;
+      }
     }
   }
-  // --- Eje Y
-  const pieAntes = cu.y + cu.h;
-  cu.y += cu.vy * dt;
+  // --- Eje Y por subpasos: es el eje donde un dt grande puede saltar un piso o una fila de pinchos. Cada
+  // subpaso recorre como mucho medio tile, y el aterrizaje se acumula para no perderse entre subpasos.
+  let pinchos = false;
+  const pieInicioY = cu.y + cu.h;
   cu.enSuelo = false;
-  const c0 = Math.floor(cu.x / T);
-  const c1 = Math.floor((cu.x + cu.w - EPS) / T);
-  if (cu.vy >= 0) {
-    const fila = Math.floor((cu.y + cu.h - EPS) / T);
-    const tope = fila * T;
-    for (let c = c0; c <= c1; c++) {
-      const t = m.celda(c, fila);
-      const plataforma = t === Celda.PLATAFORMA && !op.atravesar && pieAntes <= tope + 0.5;
-      if (esSolida(t) || plataforma) {
-        cu.y = tope - cu.h;
+  for (let s = 0; s < k; s++) {
+    if (cu.enSuelo) break; // ya apoyado: los subpasos restantes no integran ni vuelven a escanear (como un paso único)
+    const pieAntes = cu.y + cu.h;
+    const vySubpaso = cu.vy; // velocidad al ENTRAR al subpaso: la de subida decide si una plataforma se atraviesa
+    cu.y += cu.vy * ds;
+    const c0 = Math.floor(cu.x / T);
+    const c1 = Math.floor((cu.x + cu.w - EPS) / T);
+    if (vySubpaso >= 0) {
+      const fila = Math.floor((cu.y + cu.h - EPS) / T);
+      const tope = fila * T;
+      for (let c = c0; c <= c1; c++) {
+        const t = m.celda(c, fila);
+        // Plataforma de un sentido: solo aterriza en un subpaso que CAE y cuyo pie venía de encima de la
+        // superficie. Es exactamente la condición del código sin subpasos, aplicada en cada subpaso.
+        const plataforma = t === Celda.PLATAFORMA && !op.atravesar && pieAntes <= tope + 0.5;
+        if (esSolida(t) || plataforma) {
+          cu.y = tope - cu.h;
+          cu.vy = 0;
+          cu.enSuelo = true;
+          break;
+        }
+      }
+    } else {
+      const fila = Math.floor(cu.y / T);
+      for (let c = c0; c <= c1; c++) {
+        if (!esSolida(m.celda(c, fila))) continue;
+        if (n > 0 && deslizarTecho(cu, m, n)) break;
+        cu.y = (fila + 1) * T;
         cu.vy = 0;
-        cu.enSuelo = true;
+        cu.techo = true;
         break;
       }
     }
-  } else {
-    const fila = Math.floor(cu.y / T);
-    for (let c = c0; c <= c1; c++) {
-      if (!esSolida(m.celda(c, fila))) continue;
-      if (n > 0 && deslizarTecho(cu, m, n)) break;
-      cu.y = (fila + 1) * T;
-      cu.vy = 0;
-      cu.techo = true;
-      break;
+    // Pinchos de este subpaso (barrido local).
+    if (barrePinchos(cu, m, pieAntes)) pinchos = true;
+  }
+  // Pinchos del trayecto completo: aunque un aterrizaje corte los subpasos, la franja entre el pie inicial y el
+  // final se barre entera, así una caída rápida que "pisa" pinchos y termina en el piso igual los reporta.
+  if (barrePinchos(cu, m, pieInicioY)) pinchos = true;
+  cu.pinchos = pinchos;
+}
+
+/** ¿La franja vertical recorrida por los pies toca alguna celda de pinchos? Cubre tanto el cruce a toda velocidad
+ *  (el pie salta por encima de la fila entre dos posiciones) como el cuerpo apoyado sobre pinchos. */
+function barrePinchos(cu: Cuerpo, m: MundoTiles, pieAntes: number): boolean {
+  const T = m.tile;
+  const pieMin = Math.min(pieAntes, cu.y + cu.h);
+  const pieMax = Math.max(pieAntes, cu.y + cu.h);
+  // Una celda se toca si el intervalo [pieMin-16, pieMax-1] (alturas de fila que el pie ocupa o cruza) la contiene.
+  const f0 = Math.floor((pieMin - T) / T);
+  const f1 = Math.floor((pieMax - 1) / T);
+  for (let f = f0; f <= f1; f++) {
+    for (let c = Math.floor((cu.x + 2) / T); c <= Math.floor((cu.x + cu.w - 2) / T); c++) {
+      if (m.celda(c, f) === Celda.PINCHOS) return true;
     }
   }
-  // --- Pinchos: se tocan con los pies.
-  const fPie = Math.floor((cu.y + cu.h - 1) / T);
-  for (let c = Math.floor((cu.x + 2) / T); c <= Math.floor((cu.x + cu.w - 2) / T); c++) {
-    if (m.celda(c, fPie) === Celda.PINCHOS) cu.pinchos = true;
-  }
+  return false;
 }
 
 /** ¿Está parado sobre una plataforma de un sentido (y no sobre roca)? Decide si ↓ + salto la atraviesa. */

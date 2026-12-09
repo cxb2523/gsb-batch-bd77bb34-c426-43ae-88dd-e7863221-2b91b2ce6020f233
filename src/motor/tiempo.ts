@@ -125,4 +125,10 @@ export class Agenda {
   get pendientes(): number {
     return this.tareas.length + this.tweens.length;
   }
+
+  /** Descarta todas las tareas y tweens programados (el reinicio de una partida no hereda timers viejos). */
+  reiniciar(): void {
+    this.tareas.length = 0;
+    this.tweens.length = 0;
+  }
 }

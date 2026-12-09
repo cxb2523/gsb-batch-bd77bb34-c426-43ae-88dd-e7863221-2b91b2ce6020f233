@@ -68,6 +68,15 @@ export class Camara {
     this.y = l.h <= this.o.alto ? l.y + (l.h - this.o.alto) / 2 : Math.max(l.y, Math.min(l.y + l.h - this.o.alto, this.y));
   }
 
+  /** Vuelve a la posición y el estado iniciales (aislamiento entre partidas). */
+  reiniciar(x = 0, y = 0): void {
+    this.x = x;
+    this.y = y;
+    this.trauma = 0;
+    this.t = 0;
+    this.ax = 0;
+  }
+
   /** Desplazamiento de sacudida actual (px). Determinista: senos inconmensurables, sin azar. */
   get sacudida(): { x: number; y: number } {
     const tr = this.trauma * this.trauma * this.o.sacudidaMax;

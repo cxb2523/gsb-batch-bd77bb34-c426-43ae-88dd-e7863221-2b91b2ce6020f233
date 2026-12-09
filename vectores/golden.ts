@@ -18,6 +18,10 @@ import { Director } from "../src/contextos/encuentros/dominio/director.ts";
 import { ColaTiempo } from "../src/contextos/turnos/dominio/turnos.ts";
 import { Mazo } from "../src/contextos/mazo/dominio/mazo.ts";
 import { Lanzador } from "../src/contextos/combate/dominio/lanzamiento.ts";
+import { Grilla } from "../src/contextos/fisica/dominio/grilla.ts";
+import { MANDO_QUIETO, type Mando, Plataformero } from "../src/contextos/fisica/dominio/plataformero.ts";
+import { EnemigoPatrulla } from "../src/contextos/fisica/dominio/enemigo.ts";
+import { PartidaPlataformas } from "../src/contextos/fisica/dominio/partida.ts";
 import { ficha, municion, PARTES_HUMANOIDE } from "../src/datos/armas.ts";
 import { vehiculo } from "../src/datos/vehiculos.ts";
 import * as P from "../src/modelos/piezas.ts";
@@ -120,6 +124,56 @@ export const ESCENARIOS: Readonly<Record<string, () => unknown[]>> = {
       const ev = l.actualizar(DT, i % 230 === 0);
       if (ev.length) r.push({ i, ev: ev.map((e) => `${e.tipo}:${"id" in e ? e.id : ""}`), gcd: l.gcdRestante, progreso: l.progreso });
     }
+    return r;
+  },
+  plataformas: () => {
+    // Partida de plataformas con guion de entrada fijo: cubre correr, saltar, dash, contacto con enemigo, daño,
+    // reinicio y continuación. El estado completo se muestrea para detectar cualquier divergencia determinista.
+    const g = Grilla.desdeTexto([
+      "##############################",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "##############################",
+    ]);
+    const partida = new PartidaPlataformas({
+      mundo: g,
+      jugador: new Plataformero(40, 200),
+      enemigos: [new EnemigoPatrulla(300, 220, 280, 360)],
+      vidaMax: 6,
+    });
+    const r: unknown[] = [];
+    const guion = (i: number): Mando => ({
+      ...MANDO_QUIETO,
+      eje: (i % 140 < 70 ? 1 : -1) as 1 | -1,
+      saltoRecien: i % 110 === 0,
+      salto: i % 110 < 30,
+      dashRecien: i % 170 === 0,
+    });
+    for (let i = 0; i < 480; i++) {
+      partida.paso(DT, guion(i));
+      partida.consumirEventos();
+      if (i % 60 === 59) r.push(partida.instantanea());
+    }
+    // El reinicio deja la instantánea en la línea base; después, la misma secuencia vuelve a ser reproducible.
+    partida.reiniciar();
+    r.push({ reiniciada: partida.vecesReiniciada, ...partida.instantanea() });
+    for (let i = 0; i < 120; i++) {
+      partida.paso(DT, guion(i));
+      partida.consumirEventos();
+    }
+    r.push(partida.instantanea());
     return r;
   },
 };
