@@ -218,6 +218,8 @@ export declare class BeeEntity {
   collider: BeeRectCollider | null;
   body: BeeRigidBody | null;
   pool: BeePool | null;
+  /** Collision system the entity is registered with; used to confirm grounded state after integration. */
+  collisionSystem: BeeCollisionSystem | null;
   animator: BeeAnimator | null;
   animatorContext?: () => unknown;
   alpha: number;
@@ -260,7 +262,10 @@ export declare class BeeEntity {
   integrate(dt: number): void;
   update(dt: number, input?: BeeInput, engine?: BeeEngine): void;
   draw(ctx: CanvasRenderingContext2D, engine?: BeeEngine): void;
+  /** Pool hook on release: resets volatile state and sleeps any attached rigid body. */
   recycle(): void;
+  /** Pool hook on acquire: re-attaches a sleeping rigid body and restores clean kinematic state. */
+  onPoolWake(): void;
   dispose(): void;
   destroy(): void;
 }
@@ -436,6 +441,8 @@ export declare class BeeCollisionSystem {
   /** Same group: once per pair, never an entity against itself. */
   overlap(groupA: string, groupB: string, callback: BeeOverlapCallback): this;
   run(): void;
+  /** Re-checks after integration whether a mover is standing on an active solid. */
+  confirmGrounded(mover: object): boolean;
 }
 
 export declare const BEE_SPATIAL_HASH_DEFAULTS: Readonly<{
@@ -735,6 +742,10 @@ export declare class BeeRigidBody {
   writePose(): this;
   getWorldAABB(): BeeRect;
   drawDebug(ctx: CanvasRenderingContext2D, color?: string): this;
+  /** Pool lifecycle: leave the world and reset motion while staying attached to the entity. */
+  sleep(): this;
+  /** Pool lifecycle: re-join the remembered world with a clean dynamic state. */
+  wake(world?: BeePhysicsWorld | null): this;
   destroy(): void;
 }
 

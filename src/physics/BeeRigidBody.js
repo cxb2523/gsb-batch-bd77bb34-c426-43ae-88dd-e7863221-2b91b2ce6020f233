@@ -424,4 +424,42 @@ export class BeeRigidBody {
         this.entity = null;
         this.enabled = false;
     }
+
+    /**
+     * Pool lifecycle: remove the body from the world simulation while keeping
+     * the instance attached to its entity for reuse. A sleeping body must not
+     * stay in the world body list or in the spatial index. The owning world is
+     * remembered so wake() can re-attach it without external bookkeeping.
+     */
+    sleep() {
+        if (this.world) {
+            this._sleepWorld = this.world;
+            this.world.remove(this);
+        }
+        this.enabled = false;
+        this.isGrounded = false;
+        this.vx = 0;
+        this.vy = 0;
+        this.omega = 0;
+        this.clearForces();
+        return this;
+    }
+
+    /**
+     * Pool lifecycle: re-attach a previously sleeping body to a world and
+     * restore a clean dynamic starting state (no leftover velocity or grounded
+     * flag from the previous life of the pooled entity).
+     */
+    wake(world = this._sleepWorld) {
+        this.enabled = true;
+        this.isGrounded = false;
+        this.vx = 0;
+        this.vy = 0;
+        this.omega = 0;
+        this.clearForces();
+        if (world) {
+            world.add(this);
+        }
+        return this;
+    }
 }

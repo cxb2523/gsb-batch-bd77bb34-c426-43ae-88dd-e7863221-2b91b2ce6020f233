@@ -104,4 +104,122 @@ function body(world, options) {
     assert(begins === 1, 'due statici, uno trigger: onBeginOverlap una volta');
 }
 
+// Un trigger mai entrato, se distrutto, non deve notificare niente.
+{
+    const world = new BeePhysicsWorld();
+    let begins = 0;
+    let ends = 0;
+    world.onBeginOverlap = () => { begins += 1; };
+    world.onEndOverlap = () => { ends += 1; };
+    const sensor = body(world, {
+        x: 600, y: 600, width: 40, height: 40, type: 'static', isTrigger: true, gravityScale: 0
+    });
+    body(world, { x: 0, y: 0, width: 10, height: 10, type: 'dynamic', gravityScale: 0 });
+    sensor.readPose();
+    sensor.computeAABB();
+    world.step(1 / 60);
+    sensor.destroy();
+    world.step(1 / 60);
+    assert(begins === 0 && ends === 0, 'trigger mai entrato e distrutto: zero notifiche');
+}
+
+// Distruggere due volte lo stesso corpo non produce eventi o corpi fantasma.
+{
+    const world = new BeePhysicsWorld();
+    let ends = 0;
+    world.onBeginOverlap = () => {};
+    world.onEndOverlap = () => { ends += 1; };
+    const sensor = body(world, {
+        x: 0, y: 0, width: 40, height: 40, type: 'static', isTrigger: true, gravityScale: 0
+    });
+    const mover = body(world, { x: 0, y: 0, width: 10, height: 10, type: 'dynamic', gravityScale: 0 });
+    sensor.readPose();
+    sensor.computeAABB();
+    world.step(1 / 60);
+    sensor.destroy();
+    sensor.destroy();
+    world.remove(sensor);
+    world.step(1 / 60);
+    assert(ends === 1, 'doppia destroy: un solo onEndOverlap');
+    assert(world.bodies.length === 1 && world.bodies[0] === mover, 'la doppia remove non toglie altri corpi');
+}
+
+// Tre cicli ingresso/uscita: begin e end una sola volta per ogni passaggio.
+{
+    const world = new BeePhysicsWorld();
+    const begins = [];
+    const ends = [];
+    world.onBeginOverlap = (a, b) => begins.push([a.id, b.id]);
+    world.onEndOverlap = (a, b) => ends.push([a.id, b.id]);
+
+    const sensor = body(world, {
+        x: 0, y: 0, width: 40, height: 40, type: 'static', isTrigger: true, gravityScale: 0
+    });
+    const mover = body(world, {
+        x: -80, y: 0, width: 10, height: 10, type: 'dynamic', gravityScale: 0
+    });
+    sensor.readPose();
+    sensor.computeAABB();
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+        mover.transform.x = 0;
+        world.step(1 / 60);
+        world.step(1 / 60);
+        mover.transform.x = 200;
+        world.step(1 / 60);
+        world.step(1 / 60);
+    }
+    assert(begins.length === 3, `tre ingressi: tre onBeginOverlap, trovati ${begins.length}`);
+    assert(ends.length === 3, `tre uscite: tre onEndOverlap, trovati ${ends.length}`);
+}
+
+// Larghezza zero: il corpo non entra mai nell'indice spaziale.
+{
+    const world = new BeePhysicsWorld();
+    const thin = body(world, { x: 0, y: 0, width: 0, height: 12, type: 'static', gravityScale: 0 });
+    thin.readPose();
+    thin.computeAABB();
+    world.step(1 / 60);
+    assert(world.hash.itemCount === 0 && world.hash.insertCount === 0, 'corpo a larghezza zero fuori dall\'indice');
+    const flat = body(world, { x: 0, y: 0, width: 12, height: 0, type: 'static', gravityScale: 0 });
+    flat.readPose();
+    flat.computeAABB();
+    world.step(1 / 60);
+    assert(world.hash.itemCount === 0, 'corpo ad altezza zero fuori dall\'indice');
+}
+
+// Cicli massicci di creazione/distruzione: il mondo e l'indice non trattengono nulla.
+{
+    const world = new BeePhysicsWorld();
+    for (let cycle = 0; cycle < 30; cycle++) {
+        const temp = [];
+        for (let i = 0; i < 25; i++) {
+            temp.push(body(world, { x: i * 8, y: 0, width: 6, height: 6, type: 'dynamic', gravityScale: 0 }));
+        }
+        world.step(1 / 60);
+        for (const t of temp) t.destroy();
+        world.step(1 / 60);
+    }
+    assert(world.bodies.length === 0, 'dopo tanti cicli non restano corpi nel mondo');
+    assert(world.hash.itemCount === 0 && world.hash.cellCount === 0, 'l\'indice spaziale è completamente vuoto');
+}
+
+// L'array dei contatti non cresce senza limite dopo un picco di corpi.
+{
+    const world = new BeePhysicsWorld();
+    const many = [];
+    for (let i = 0; i < 40; i++) {
+        many.push(body(world, {
+            x: (i % 8) * 8, y: Math.floor(i / 8) * 8,
+            width: 10, height: 10, type: 'dynamic', gravityScale: 0
+        }));
+    }
+    world.step(1 / 60);
+    const peakContacts = world.contactCount;
+    for (const b of many) b.destroy();
+    world.step(1 / 60);
+    assert(world.contactCount === 0, 'nessun contatto a mondo vuoto');
+    assert(peakContacts > 0, 'il picco aveva generato contatti reali');
+}
+
 console.log('BeePhysicsWorld tests ok');

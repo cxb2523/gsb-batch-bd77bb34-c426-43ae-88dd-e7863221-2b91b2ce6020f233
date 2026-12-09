@@ -32,6 +32,24 @@ export class BeeEnemy extends BeeEntity {
         this.maxX = maxX;
     }
 
+    /**
+     * Pool hook: when the enemy goes back to sleep it must return to a clean
+     * state. Without this, a reused enemy keeps the previous patrol direction
+     * (`speed`), its velocities, the grounded flag and the old patrol bounds.
+     */
+    recycle() {
+        // Prima la logica di classe base (dormi il corpo fisico, reset grounded),
+        // poi lo stato specifico del nemico.
+        super.recycle();
+        this.speed = 50;
+        this.vx = 0;
+        this.vy = 0;
+        this.angularVelocity = 0;
+        this.isGrounded = false;
+        this.minX = null;
+        this.maxX = null;
+    }
+
     update(dt, input, engine) {
         if (this.destroyed || !this.active) return;
 

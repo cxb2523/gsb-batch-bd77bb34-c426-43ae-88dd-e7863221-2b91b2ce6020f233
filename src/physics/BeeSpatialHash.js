@@ -71,9 +71,10 @@ export class BeeSpatialHash {
     }
 
     clear() {
-        for (const bucket of this.#buckets.values()) {
-            bucket.length = 0;
-        }
+        // Anche i bucket vuoti vanno eliminati dalla Map: azzerare soltanto i
+        // loro array lascerebbe crescere senza limite il numero di chiavi dopo
+        // ripetuti cambia-reinserisci di oggetti in celle sempre diverse.
+        this.#buckets.clear();
         this.itemCount = 0;
         this.insertCount = 0;
         return this;

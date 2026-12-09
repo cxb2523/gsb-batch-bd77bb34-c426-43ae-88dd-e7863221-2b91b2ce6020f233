@@ -405,10 +405,14 @@ export class BeePhysicsWorld {
     }
 
     remove(body) {
-        if (body) this.#endPairs(body);
+        if (!body) return this;
+        // Idempotente: rimuovere due volte (o un corpo mai aggiunto) non emette
+        // eventi secondari né tocca liste in modo non consistente.
+        if (this.#bodies.indexOf(body) < 0) return this;
+        this.#endPairs(body);
         const index = this.#bodies.indexOf(body);
         if (index >= 0) this.#bodies.splice(index, 1);
-        if (body && body.world === this) body.world = null;
+        if (body.world === this) body.world = null;
         return this;
     }
 
@@ -459,7 +463,10 @@ export class BeePhysicsWorld {
             const body = list[i];
             if (!body.enabled) continue;
             if (body.entity && (body.entity.destroyed || body.entity.active === false)) continue;
-            hash.insert(body, body.aabb);
+            // Contratto esplicito: un corpo senza area non entra nell'indice.
+            const box = body.aabb;
+            if (!(box.width > 0) || !(box.height > 0)) continue;
+            hash.insert(body, box);
         }
 
         let count = 0;
@@ -475,6 +482,9 @@ export class BeePhysicsWorld {
             }
         });
         this.#contactCount = count;
+        // Libera gli slot oltre il picco reale del frame: senza questo taglio
+        // l'array dei contatti crescerebbe per sempre dopo una raffica di corpi.
+        if (this.#contacts.length > count) this.#contacts.length = count;
     }
 
     query(aabb, out) {
@@ -628,8 +638,15 @@ export class BeePhysicsWorld {
             }
         }
 
+        // Il nuovo stato attivo tiene solo coppie i cui corpi esistono ancora:
+        // una chiave non risolvibile non deve restare nell'indice degli overlap.
         this.#overlaps.clear();
-        for (const key of next) this.#overlaps.add(key);
+        for (const key of next) {
+            const [idA, idB] = key.split(':');
+            if (this.#bodyById(Number(idA)) && this.#bodyById(Number(idB))) {
+                this.#overlaps.add(key);
+            }
+        }
     }
 
     #bodyById(id) {
@@ -657,6 +674,8 @@ export class BeePhysicsWorld {
             if (!this.#participates(body)) continue;
             body.readPose();
             body.computeAABB();
+            // Contratto esplicito: niente entità a larghezza/altezza zero nell'indice.
+            if (!(body.aabb.width > 0) || !(body.aabb.height > 0)) continue;
             hash.insert(body, body.aabb);
         }
     }

@@ -83,6 +83,7 @@ export class BeeEntity {
         this.collider = null;
         this.body = null;
         this.pool = null;
+        this.collisionSystem = null;
         this.animator = null;
         this.alpha = 1;
         this.drawLayer = null;
@@ -271,6 +272,13 @@ export class BeeEntity {
         );
     }
 
+    /**
+     * Spinge questo mover fuori da una piattaforma (statica o in movimento).
+     * La soluzione si basa sulla profondità di compenetrazione lungo i due assi,
+     * non sulla sola velocità del mover: una piattaforma che si muove contro un
+     * personaggio fermo deve comunque espellerlo, senza mai lasciarlo dentro.
+     * Torna `true` quando il mover finisce appoggiato sopra la piattaforma.
+     */
     resolvePlatformCollision(platform) {
         if (!this.collidesWith(platform)) return false;
 
@@ -283,34 +291,57 @@ export class BeeEntity {
         const pw = plat ? plat.width : platform.width;
         const ph = plat ? plat.height : platform.height;
 
-        const overlapX = Math.min(box.x + box.width - px, px + pw - box.x);
-        const overlapY = Math.min(box.y + box.height - py, py + ph - box.y);
+        // Profondità di penetrazione su ogni asse (sempre positive se c'è overlap).
+        const overlapLeft = box.x + box.width - px;   // spinta verso sinistra
+        const overlapRight = px + pw - box.x;         // spinta verso destra
+        const overlapTop = box.y + box.height - py;   // spinta verso l'alto
+        const overlapBottom = py + ph - box.y;        // spinta verso il basso
+        const overlapX = Math.min(overlapLeft, overlapRight);
+        const overlapY = Math.min(overlapTop, overlapBottom);
+
+        if (overlapY <= 0 || overlapX <= 0) return false;
 
         if (overlapY < overlapX) {
-            const lookahead = this.vy * this.velocityLookahead;
-            const landingBand = py + this.landingTolerance;
-            if (this.vy >= 0 && box.y + box.height - lookahead <= landingBand) {
-                this.worldY = py - this.height;
-                this.vy = 0;
-                this.isGrounded = true;
-                return true;
-            }
-            if (this.vy < 0) {
+            // La separazione più breve è verticale.
+            if (overlapTop <= overlapBottom) {
+                // Atterraggio sopra la piattaforma. Se il mover scende (o è fermo,
+                // come quando la piattaforma mobile sale contro di lui) la
+                // compenetrazione dal lato alto è un appoggio, non un colpo di testa.
+                if (this.vy >= 0) {
+                    this.worldY = py - this.height;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                    return true;
+                }
+                // Risaliva: viene respinto sotto la piattaforma.
                 this.worldY = py + ph;
                 this.vy = 0;
+                return false;
             }
-        } else if (this.vx > 0) {
-            this.worldX = px - this.width;
-        } else if (this.vx < 0) {
-            this.worldX = px + pw;
+            // Testa contro la parte bassa della piattaforma.
+            this.worldY = py + ph;
+            if (this.vy < 0) this.vy = 0;
+            return false;
         }
 
+        // Separazione orizzontale: funziona anche con mover fermo (vx === 0),
+        // così una piattaforma mobile che avanza non lo ingoia.
+        if (overlapLeft <= overlapRight) {
+            this.worldX = px - this.width;
+        } else {
+            this.worldX = px + pw;
+        }
+        if (this.vx !== 0) this.vx = 0;
         return false;
     }
 
     integrate(dt) {
         if (this.body) return;
         if (!this.active || this.destroyed || dt <= 0) return;
+
+        // isGrounded viene ricalcolato dal sistema di collisione a ogni frame;
+        // qui parte da false e resta true solo se un contatto solido lo riafferma.
+        this.isGrounded = false;
 
         if (this.gravity !== 0 && !this.isGrounded) {
             this.vy += this.gravity * dt;
@@ -328,7 +359,12 @@ export class BeeEntity {
         if (this.vy !== 0) this.transform.y += this.vy * dt;
         if (this.angularVelocity !== 0) this.transform.rotation += this.angularVelocity * dt;
 
-        this.isGrounded = false;
+        // Conferma di appoggio dopo l'integrazione: la risoluzione solida gira
+        // prima di questo metodo, quindi senza questo passaggio isGrounded
+        // resterebbe false per tutto il frame anche da fermi sulla piattaforma.
+        if (this.collisionSystem && typeof this.collisionSystem.confirmGrounded === 'function') {
+            this.isGrounded = this.collisionSystem.confirmGrounded(this);
+        }
     }
 
     update(dt, input, engine) {
@@ -368,7 +404,29 @@ export class BeeEntity {
     }
 
     recycle() {
-        // hook per i pool: reset stato volatile, non teardown
+        // hook per i pool: reset stato volatile, non teardown.
+        // Un corpo fisico collegato va messo a dormire: esce dal mondo e
+        // dall'indice spaziale, ma resta aggregato all'entità per essere
+        // riutilizzato al prossimo wake senza ricrearlo.
+        if (this.body && typeof this.body.sleep === 'function') {
+            this.body.sleep();
+        }
+        this.isGrounded = false;
+    }
+
+    /**
+     * Pool lifecycle hook called by BeePool when the entity is reused.
+     * Re-attaches the sleeping rigid body (if any) and restores clean
+     * kinematic state so a pooled entity never inherits a previous life.
+     */
+    onPoolWake() {
+        this.vx = 0;
+        this.vy = 0;
+        this.angularVelocity = 0;
+        this.isGrounded = false;
+        if (this.body && typeof this.body.wake === 'function') {
+            this.body.wake();
+        }
     }
 
     dispose() {

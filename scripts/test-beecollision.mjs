@@ -206,4 +206,69 @@ function system() {
     assert(collisions.hash.itemCount === 0, 'clear cancella l\'hash');
 }
 
+// ------------------------------------------------------------------ confirmGrounded
+
+{
+    const collisions = system();
+    const hero = ent(40, 76, 24, 24);
+    const floor = ent(0, 100, 200, 20);
+    collisions.setGroup('player', [hero]);
+    collisions.setGroup('solids', [floor]);
+    collisions.solid('player', 'solids');
+    collisions.run();
+    assert(collisions.confirmGrounded(hero) === true, 'piedi sul bordo del solido: a terra');
+
+    const airborne = ent(40, 0, 24, 24);
+    collisions.setGroup('flyers', [airborne]);
+    collisions.solid('flyers', 'solids');
+    collisions.run();
+    assert(collisions.confirmGrounded(airborne) === false, 'lontano dal suolo: non a terra');
+}
+
+// Un mover distrutto/disattivato non viene considerato a terra.
+{
+    const collisions = system();
+    const hero = ent(40, 76, 24, 24);
+    const floor = ent(0, 100, 200, 20);
+    collisions.setGroup('player', [hero]);
+    collisions.setGroup('solids', [floor]);
+    collisions.solid('player', 'solids');
+    collisions.run();
+    assert(collisions.confirmGrounded(hero) === true, 'prima della distruzione è a terra');
+    hero.destroyed = true;
+    assert(collisions.confirmGrounded(hero) === false, 'un mover destroyed non è a terra');
+}
+
+// Un soffitto sopra la testa non deve essere scambiato per un pavimento.
+{
+    const collisions = system();
+    const hero = ent(40, 30, 24, 24);      // piedi a y=54
+    const ceiling = ent(40, 0, 24, 10);    // solo sopra la testa
+    collisions.setGroup('player', [hero]);
+    collisions.setGroup('solids', [ceiling]);
+    collisions.solid('player', 'solids');
+    collisions.run();
+    assert(collisions.confirmGrounded(hero) === false, 'un soffitto non conta come appoggio');
+
+    const floor = ent(40, 54, 24, 10);     // pavimento esattamente sotto i piedi
+    collisions.setGroup('solids', [ceiling, floor]);
+    collisions.run();
+    assert(collisions.confirmGrounded(hero) === true, 'con un pavimento sotto i piedi è a terra');
+}
+
+// ------------------------------------------------------------------ indice senza residui
+
+{
+    const collisions = system();
+    for (let cycle = 0; cycle < 20; cycle++) {
+        const movers = [ent(cycle * 30, 0)];
+        const solids = [ent(cycle * 30, 100)];
+        collisions.setGroup('m', movers);
+        collisions.setGroup('s', solids);
+        collisions.solid('m', 's');
+        collisions.run();
+    }
+    assert(collisions.hash.itemCount === 1, 'ogni run ricostruisce l\'hash da zero, senza accumulo');
+}
+
 console.log('BeeCollisionSystem tests ok');

@@ -144,6 +144,9 @@ export class BeePool {
         item.destroyed = false;
         item.active = true;
         if ('visible' in item) item.visible = true;
+        // Lifecycle hook: re-attach pooled physics and clear volatile state
+        // before the optional user-supplied reset() runs.
+        if (typeof item.onPoolWake === 'function') item.onPoolWake();
     }
 
     #sleep(item) {

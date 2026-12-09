@@ -80,11 +80,22 @@ export class BeeEnemyShooter extends BeeEnemy {
 
     /** Pool hook: called on acquire — start() resets elapsed/cancelled/running in one call. */
     reset() {
+        // Stato cinematico pulito a ogni riutilizzo dal pool.
+        this.vx = 0;
+        this.vy = 0;
+        this.isGrounded = false;
         this.fire.start();
     }
 
     /** Pool hook: called on release — stop firing while dormant. */
     recycle() {
+        super.recycle();
+        // Lo shooter non pattuglia: il costruttore fissa speed a 0 e il moto
+        // arriva da vx/vy. Ripristina quella convenzione dopo il reset base.
+        this.speed = 0;
+        this.vx = 0;
+        this.vy = 0;
+        this.isGrounded = false;
         if (this.fire) this.fire.cancel();
     }
 
